@@ -1,16 +1,42 @@
 {
-  "name": "OpenKrillion",
-  "words": 2496,
-  "krillion": 112,
-  "density": 4.487179487179487,
+  "name": "Abyssos",
+  "languages": [
+    "el"
+  ],
+  "rounds": [
+    {
+      "id": "cyclades",
+      "answers": 30
+    },
+    {
+      "id": "pdo-cheese",
+      "answers": 23
+    },
+    {
+      "id": "eurovision",
+      "answers": 24
+    },
+    {
+      "id": "euro-2004",
+      "answers": 23
+    },
+    {
+      "id": "eurobasket-2005",
+      "answers": 12
+    },
+    {
+      "id": "athos",
+      "answers": 20
+    },
+    {
+      "id": "letters",
+      "answers": 11
+    }
+  ],
   "documents": [
     "/llms.txt",
     "/pricing.md",
     "/models.md",
     "/llms-full.txt"
-  ],
-  "languages": [
-    "en",
-    "zh"
   ]
 }

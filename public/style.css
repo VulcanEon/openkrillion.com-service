@@ -207,3 +207,23 @@ body[data-phase="done"] .mascot{z-index:15}
 @keyframes companion-chomp{22%{transform:translateX(-7px) scale(.9) rotate(7deg)}42%{transform:translateX(11px) scale(1.24) rotate(-9deg)}58%{transform:translateX(5px) scale(1.02)}74%{transform:translateX(9px) scale(1.18) rotate(-7deg)}}
 .low-power .mascot:not(.poked):not(.celebrate) img{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.mascot img{animation:none!important}}
+
+/* Greek body copy uses local system glyphs. The wordmark keeps the pixel face. */
+:root { font-family: system-ui, sans-serif; }
+.hero-word, .result-brand { font-family: VT323, monospace; }
+.tagline, .intro-meta, .eyebrow, .rule, .hint { letter-spacing: .05em; }
+.prompt-card h2 { font-size: clamp(21px, 3vw, 32px); line-height: 1.2; }
+.prompt-card .hint { text-transform: none; font-size: 14px; line-height: 1.45; }
+.result-score strong { font-size: clamp(38px, 8vw, 76px); }
+.review-expanded p { font-size: 15px; line-height: 1.5; }
+@media (max-width: 699px) {
+  .intro-meta { flex-wrap: wrap; justify-content: center; }
+  .intro-meta > span { max-width: none; }
+  .intro-meta nav { flex-wrap: wrap; justify-content: center; }
+  .intro-meta nav > button { min-width: fit-content; }
+  .prompt-card .hint { font-size: 12px; }
+  .prompt-card h2 { font-size: clamp(20px, 5.5vw, 27px); }
+}
+.begin-btn { animation: none; }
+.tagline { color: #174b64; }
+.subline { color: #29455c; }
