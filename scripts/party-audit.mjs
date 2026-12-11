@@ -1,0 +1,112 @@
+import { chromium } from 'playwright';
+import { mkdir } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { PARTY_BANK } from '../src/party-bank.mjs';
+
+const base = process.argv[2] || 'http://localhost:3051';
+const output = process.argv[3] || 'output/playwright/party';
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const errors = [];
+const state = page => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+async function diver(name, options) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error' && !(m.text().includes('404') && m.location().url.includes('/api/party/join'))) errors.push(`${name}: ${m.text()} ${m.location().url}`); });
+  return page;
+}
+try {
+  const ana = await diver('Ana', { viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const bo = await diver('Bo', { viewport: { width: 1280, height: 900 } });
+  const cy = await diver('Cy', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await ana.goto(base + '/');
+  assert.ok(await ana.locator('a.party-link[href="/party"]').isVisible());
+  await ana.locator('a.party-link').click();
+  await ana.waitForURL(/\/party$/);
+  await ana.evaluate(() => document.fonts.ready);
+  await ana.waitForTimeout(300);
+  await ana.screenshot({ path: output + '/entry.png' });
+  await ana.locator('#pp-create').click();
+  assert.equal(await ana.locator('#pp-entry-error').textContent(), 'Pick a diver name first.');
+  await ana.locator('#pp-name').fill('Ana');
+  await ana.locator('#pp-create').click();
+  await ana.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'lobby');
+  const { code } = await state(ana);
+  assert.match(code, /^[A-Z]{4}$/);
+  assert.ok(await ana.locator('#pp-start').isDisabled());
+
+  await bo.goto(base + '/party');
+  await bo.locator('#pp-name').fill('Bo');
+  await bo.locator('#pp-code').fill('qqqq');
+  await bo.locator('#pp-join').click();
+  if (code !== 'QQQQ') await bo.waitForFunction(() => !document.getElementById('pp-entry-error').hidden);
+  await bo.locator('#pp-code').fill(code.toLowerCase());
+  await bo.locator('#pp-join').click();
+  await bo.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'lobby');
+  assert.ok(await bo.locator('#pp-start').isHidden());
+
+  await cy.goto(`${base}/party?room=${code}`);
+  assert.equal(await cy.locator('#pp-code').inputValue(), code);
+  await cy.locator('#pp-name').fill('Cy');
+  await cy.locator('#pp-join').tap();
+  await cy.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'lobby');
+  await ana.waitForFunction(() => document.querySelectorAll('#pp-lobby-players li').length === 3);
+  await ana.screenshot({ path: output + '/lobby.png' });
+  await cy.screenshot({ path: output + '/mobile-lobby.png' });
+
+  await ana.locator('[data-setting="hearts"]').selectOption('1');
+  await ana.locator('[data-setting="minTurnMs"]').selectOption('5000');
+  await ana.locator('#pp-start').click();
+  const pages = { Ana: ana, Bo: bo, Cy: cy };
+  for (const page of Object.values(pages)) await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).phase === 'playing');
+  const first = await state(ana);
+  assert.deepEqual(first.hearts, { Ana: 1, Bo: 1, Cy: 1 });
+  const category = PARTY_BANK.find(c => c.text === first.category);
+  assert.ok(category, first.category);
+  const holder = pages[first.holder];
+  const waiting = Object.values(pages).find(p => p !== holder);
+  assert.ok(await waiting.locator('#pp-answer').isDisabled());
+  assert.equal((await state(holder)).holding, true);
+  await holder.locator('#pp-answer').fill('zzzzzzzzzz');
+  await holder.locator('#pp-answer').press('Enter');
+  await holder.waitForFunction(() => document.getElementById('pp-status').textContent.includes('no echo'));
+  const word = category.answers.find(a => a.tier === 'rare').answer;
+  await holder.locator('#pp-answer').fill(word.slice(0, -1) + (word.at(-1) === 'x' ? 'y' : 'x'));
+  await holder.locator('#pp-answer').press('Enter');
+  await ana.waitForFunction(() => JSON.parse(window.render_game_to_text()).log === 1);
+  const second = await state(ana);
+  assert.notEqual(second.holder, first.holder);
+  const next = pages[second.holder];
+  await next.waitForFunction(() => JSON.parse(window.render_game_to_text()).holding);
+  await next.locator('#pp-answer').fill(word);
+  await next.locator('#pp-answer').press('Enter');
+  await next.waitForFunction(() => document.getElementById('pp-status').textContent.includes('already said'));
+  await ana.waitForTimeout(600);
+  await ana.screenshot({ path: output + '/table.png' });
+  await cy.screenshot({ path: output + '/mobile-table.png' });
+
+  await ana.waitForFunction(() => JSON.parse(window.render_game_to_text()).phase === 'intermission', null, { timeout: 45000 });
+  await ana.waitForTimeout(500);
+  await ana.screenshot({ path: output + '/pop.png' });
+  const popped = await state(ana);
+  assert.equal(Object.values(popped.hearts).filter(h => h === 0).length, 1);
+  for (const page of Object.values(pages)) await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).phase === 'playing' && JSON.parse(window.render_game_to_text()).round === 2, null, { timeout: 15000 });
+  await ana.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'over', null, { timeout: 45000 });
+  const over = await state(ana);
+  assert.ok(over.winner);
+  assert.equal(Object.values(over.hearts).filter(h => h > 0).length, 1);
+  await ana.screenshot({ path: output + '/over.png' });
+  await cy.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'over', null, { timeout: 10000 });
+  await cy.screenshot({ path: output + '/mobile-over.png' });
+  await ana.locator('#pp-again').click();
+  await bo.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'lobby');
+  await bo.reload();
+  await bo.waitForFunction(() => JSON.parse(window.render_game_to_text()).screen === 'lobby');
+  await bo.locator('#pp-leave').click();
+  await ana.waitForFunction(() => document.querySelectorAll('#pp-lobby-players li').length === 2);
+  assert.deepEqual(errors, []);
+  console.log(JSON.stringify({ ok: true, code, category: first.category, winner: over.winner, screenshots: output }));
+} finally {
+  await browser.close();
+}
